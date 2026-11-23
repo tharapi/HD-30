@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.HarmonyAudioEngine
 import com.example.audio.MetronomeBeatSnapshot
+import com.example.audio.TunerAudioEngine
+import com.example.audio.TunerMeasurement
 import com.example.data.PresetRepository
 import com.example.midi.MidiConnectionUiState
 import com.example.midi.MidiHardwareEvent
@@ -90,7 +92,12 @@ enum class MidiControlTarget(
     METER_BOTTOM_STEP("Meter Bottom Step", -1, true),
     METRONOME_VOLUME("Metro Vol", -1, false),
     NEXT_TONE_VOICE("Next Voice", 46, true),
-    NEXT_METRONOME_SOUND("Next Click", 38, true)
+    NEXT_METRONOME_SOUND("Next Click", 38, true),
+    NEXT_TRANSPOSITION("Transpose Key", -1, true),
+    NEXT_ACTIVE_ROOT("Active Root +1", -1, true),
+    PREV_ACTIVE_ROOT("Active Root -1", -1, true),
+    ACTIVE_ROOT_VALUE("Active Root (Knob)", -1, false),
+    TOGGLE_AUTO_ROOT("Auto Root", -1, true)
 }
 
 data class MidiControlPulse(
@@ -105,6 +112,7 @@ class ConsoleViewModel(
     private val audioEngine: HarmonyAudioEngine,
     private val currentUserId: String,
     private val midiController: MidiInputController? = null,
+    private val tunerEngine: TunerAudioEngine = TunerAudioEngine(),
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
 ) : ViewModel() {
 
@@ -118,6 +126,8 @@ class ConsoleViewModel(
     val audioOutputMode: StateFlow<AudioOutputMode> = _audioOutputMode.asStateFlow()
 
     val beatSnapshot: StateFlow<MetronomeBeatSnapshot> = audioEngine.beatSnapshot
+
+    val tunerState: StateFlow<TunerMeasurement> = tunerEngine.state
 
     val presetsState: StateFlow<UiState<List<RehearsalPreset>>> =
         repository.observePresets(currentUserId)
@@ -181,8 +191,38 @@ class ConsoleViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        tunerEngine.release()
         midiController?.release()
         audioEngine.release()
+    }
+
+    // --- Pitch Tuner & Reference Comparison Actions ---
+
+    fun startTuner() {
+        tunerEngine.start()
+    }
+
+    fun stopTuner() {
+        tunerEngine.stop()
+    }
+
+    fun toggleTunerReferenceConcertMidi(concertMidi: Int) {
+        val current = _harmonyState.value
+        val alreadySounding = current.activePitchInfos.any { it.soundingMidi == concertMidi }
+        if (alreadySounding) {
+            clearHeldNotes()
+            return
+        }
+        val writtenMidi = (concertMidi - current.transposition.semitoneOffset).coerceIn(21, 108)
+        noteTracker.clearAll()
+        noteTracker.onScreenKeyPressed(writtenMidi = writtenMidi, chordHoldEnabled = true)
+        val active = noteTracker.onScreenKeyReleased(writtenMidi)
+        updateHarmony { state ->
+            state.copy(
+                chordHoldEnabled = true,
+                activeWrittenMidis = active
+            )
+        }
     }
 
     // --- Harmony / Keyboard Actions ---
@@ -264,12 +304,23 @@ class ConsoleViewModel(
         updateHarmony { it.copy(rootKeyIndex = normalized, autoDetectRoot = false) }
     }
 
+    fun stepActiveRoot(delta: Int) {
+        val current = _harmonyState.value.effectiveRootIndex
+        selectRootKey(current + delta)
+    }
+
     fun toggleAutoDetectRoot() {
         updateHarmony { it.copy(autoDetectRoot = !it.autoDetectRoot) }
     }
 
     fun selectTransposition(key: TranspositionKey) {
         updateHarmony { it.copy(transposition = key) }
+    }
+
+    fun cycleTransposition() {
+        val keys = TranspositionKey.entries
+        val idx = keys.indexOf(_harmonyState.value.transposition).coerceAtLeast(0)
+        selectTransposition(keys[(idx + 1) % keys.size])
     }
 
     fun adjustOctaveShift(delta: Int) {
@@ -539,6 +590,10 @@ class ConsoleViewModel(
                         MidiControlTarget.METER_BOTTOM_STEP -> cycleTimeSignatureDenominator()
                         MidiControlTarget.NEXT_TONE_VOICE -> cycleToneVoice()
                         MidiControlTarget.NEXT_METRONOME_SOUND -> cycleMetronomeSound()
+                        MidiControlTarget.NEXT_TRANSPOSITION -> cycleTransposition()
+                        MidiControlTarget.NEXT_ACTIVE_ROOT -> stepActiveRoot(1)
+                        MidiControlTarget.PREV_ACTIVE_ROOT -> stepActiveRoot(-1)
+                        MidiControlTarget.TOGGLE_AUTO_ROOT -> toggleAutoDetectRoot()
                         else -> Unit
                     }
                 }
@@ -569,6 +624,10 @@ class ConsoleViewModel(
                         val idx = kotlin.math.round(normalized * (allowed.size - 1)).toInt()
                             .coerceIn(0, allowed.lastIndex)
                         setTimeSignatureDenominator(allowed[idx])
+                    }
+                    MidiControlTarget.ACTIVE_ROOT_VALUE -> {
+                        val rootIdx = kotlin.math.round(normalized * 11f).toInt().coerceIn(0, 11)
+                        selectRootKey(rootIdx)
                     }
                     else -> Unit
                 }

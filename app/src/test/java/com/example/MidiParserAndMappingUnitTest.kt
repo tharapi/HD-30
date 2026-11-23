@@ -11,6 +11,7 @@ import com.example.midi.MidiStreamParser
 import com.example.model.MetronomeSound
 import com.example.model.TimeSignature
 import com.example.model.ToneVoice
+import com.example.model.TranspositionKey
 import com.example.ui.ConsoleViewModel
 import com.example.ui.MidiControlTarget
 import kotlinx.coroutines.flow.take
@@ -255,10 +256,15 @@ class MidiParserAndMappingUnitTest {
         assertEquals(47, MidiControlTarget.TOGGLE_TEMPERAMENT.defaultCc)
         assertEquals(38, MidiControlTarget.NEXT_METRONOME_SOUND.defaultCc)
         assertEquals(39, MidiControlTarget.MUTE_ALL.defaultCc)
-        // Step meter buttons and Metronome Vol remain unassigned by default
+        // Step meter buttons, Metronome Vol, Transposition Key, and Active Root remain unassigned by default
         assertEquals(-1, MidiControlTarget.METER_TOP_STEP.defaultCc)
         assertEquals(-1, MidiControlTarget.METER_BOTTOM_STEP.defaultCc)
         assertEquals(-1, MidiControlTarget.METRONOME_VOLUME.defaultCc)
+        assertEquals(-1, MidiControlTarget.NEXT_TRANSPOSITION.defaultCc)
+        assertEquals(-1, MidiControlTarget.NEXT_ACTIVE_ROOT.defaultCc)
+        assertEquals(-1, MidiControlTarget.PREV_ACTIVE_ROOT.defaultCc)
+        assertEquals(-1, MidiControlTarget.ACTIVE_ROOT_VALUE.defaultCc)
+        assertEquals(-1, MidiControlTarget.TOGGLE_AUTO_ROOT.defaultCc)
         assertTrue(assignedCcs.all { it in 0..127 })
     }
 
@@ -323,6 +329,51 @@ class MidiParserAndMappingUnitTest {
             assertEquals(16, vm.metronomeState.value.timeSignature.numerator)
             vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(51, 127, 0))
             assertEquals(16, vm.metronomeState.value.timeSignature.denominator)
+
+            // Learn & trigger Transposition Key cycle on CC 42 (C -> Bb -> Eb -> F -> C)
+            assertEquals(TranspositionKey.CONCERT_C, vm.harmonyState.value.transposition)
+            vm.startMidiLearn(MidiControlTarget.NEXT_TRANSPOSITION)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 0, 0))
+            assertEquals(42, vm.midiMappings.value[MidiControlTarget.NEXT_TRANSPOSITION])
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 127, 0))
+            assertEquals(TranspositionKey.BB, vm.harmonyState.value.transposition)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 127, 0))
+            assertEquals(TranspositionKey.EB, vm.harmonyState.value.transposition)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 127, 0))
+            assertEquals(TranspositionKey.F, vm.harmonyState.value.transposition)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(42, 127, 0))
+            assertEquals(TranspositionKey.CONCERT_C, vm.harmonyState.value.transposition)
+
+            // Learn & step Active Root +1 on CC 43 and -1 on CC 44 (disables autoDetectRoot)
+            vm.startMidiLearn(MidiControlTarget.NEXT_ACTIVE_ROOT)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(43, 0, 0))
+            vm.startMidiLearn(MidiControlTarget.PREV_ACTIVE_ROOT)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(44, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(43, 127, 0))
+            assertEquals(1, vm.harmonyState.value.effectiveRootIndex)
+            assertTrue(!vm.harmonyState.value.autoDetectRoot)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(44, 127, 0))
+            assertEquals(0, vm.harmonyState.value.effectiveRootIndex)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(44, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(44, 127, 0))
+            assertEquals(11, vm.harmonyState.value.effectiveRootIndex) // wraps C -> B
+
+            // Learn & dial Active Root Knob on CC 52 (0 -> C, 127 -> B)
+            vm.startMidiLearn(MidiControlTarget.ACTIVE_ROOT_VALUE)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(52, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(52, 127, 0))
+            assertEquals(11, vm.harmonyState.value.effectiveRootIndex)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(52, 0, 0))
+            assertEquals(0, vm.harmonyState.value.effectiveRootIndex)
+
+            // Learn & toggle Auto Root on CC 45
+            vm.startMidiLearn(MidiControlTarget.TOGGLE_AUTO_ROOT)
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(45, 0, 0))
+            vm.handleMidiHardwareEvent(MidiHardwareEvent.ControlChange(45, 127, 0))
+            assertTrue(vm.harmonyState.value.autoDetectRoot)
         } finally {
             engine.release()
         }

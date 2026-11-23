@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material.icons.filled.Speed
@@ -48,6 +49,7 @@ import com.example.ui.components.MetronomePanel
 import com.example.ui.components.MidiConnectionDialog
 import com.example.ui.components.MidiMonitorScreen
 import com.example.ui.components.PresetsPanel
+import com.example.ui.components.TunerPanel
 import com.example.ui.theme.AnodizedSlate
 import com.example.ui.theme.ElectricSky
 import com.example.ui.theme.ElectricSkyContainer
@@ -57,11 +59,13 @@ import com.example.ui.theme.StudioCharcoal
 private enum class ConsoleTab {
     HARMONY,
     METRONOME,
+    TUNER,
     PRESETS
 }
 
 private enum class ExpandedSection {
     DUAL_CONSOLE,
+    TUNER,
     PRESETS
 }
 
@@ -81,6 +85,7 @@ fun HarmonyDirectorScreen(
     val midiMappings by viewModel.midiMappings.collectAsStateWithLifecycle()
     val learningTarget by viewModel.learningTarget.collectAsStateWithLifecycle()
     val lastMidiControlPulse by viewModel.lastMidiControlPulse.collectAsStateWithLifecycle()
+    val tunerState by viewModel.tunerState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by rememberSaveable { mutableStateOf(ConsoleTab.HARMONY) }
@@ -151,6 +156,20 @@ fun HarmonyDirectorScreen(
                             )
                         )
                         NavigationBarItem(
+                            selected = selectedTab == ConsoleTab.TUNER,
+                            onClick = { selectedTab = ConsoleTab.TUNER },
+                            modifier = Modifier.testTag("nav_tab_tuner"),
+                            icon = { Icon(Icons.Filled.GraphicEq, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_tuner)) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = ElectricSky,
+                                selectedTextColor = ElectricSky,
+                                indicatorColor = ElectricSkyContainer,
+                                unselectedIconColor = MutedSlateText,
+                                unselectedTextColor = MutedSlateText
+                            )
+                        )
+                        NavigationBarItem(
                             selected = selectedTab == ConsoleTab.PRESETS,
                             onClick = { selectedTab = ConsoleTab.PRESETS },
                             modifier = Modifier.testTag("nav_tab_presets"),
@@ -184,6 +203,18 @@ fun HarmonyDirectorScreen(
                             modifier = Modifier.testTag("rail_dual_console"),
                             icon = { Icon(Icons.Filled.Tune, contentDescription = null) },
                             label = { Text("Console") },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = ElectricSky,
+                                selectedTextColor = ElectricSky,
+                                indicatorColor = ElectricSkyContainer
+                            )
+                        )
+                        NavigationRailItem(
+                            selected = expandedSection == ExpandedSection.TUNER,
+                            onClick = { expandedSection = ExpandedSection.TUNER },
+                            modifier = Modifier.testTag("rail_tuner"),
+                            icon = { Icon(Icons.Filled.GraphicEq, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_tuner)) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = ElectricSky,
                                 selectedTextColor = ElectricSky,
@@ -271,6 +302,21 @@ fun HarmonyDirectorScreen(
                                     )
                                 }
                             }
+                            ExpandedSection.TUNER -> {
+                                TunerPanel(
+                                    harmonyState = harmonyState,
+                                    tunerState = tunerState,
+                                    onStartTuner = viewModel::startTuner,
+                                    onStopTuner = viewModel::stopTuner,
+                                    onReferencePitchChanged = viewModel::setReferencePitchHz,
+                                    onAdjustPitch = viewModel::adjustReferencePitch,
+                                    onTranspositionSelected = viewModel::selectTransposition,
+                                    onTemperamentSelected = viewModel::selectTemperament,
+                                    onToggleReferenceConcertMidi = viewModel::toggleTunerReferenceConcertMidi,
+                                    onStopReferenceTone = viewModel::clearHeldNotes,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             ExpandedSection.PRESETS -> {
                                 PresetsPanel(
                                     presetsState = presetsState,
@@ -347,6 +393,18 @@ fun HarmonyDirectorScreen(
                                 onToggleMuteBar = viewModel::toggleAlternateMuteBar,
                                 audioOutputMode = audioOutputMode,
                                 onAudioOutputModeSelected = viewModel::setAudioOutputMode
+                            )
+                            ConsoleTab.TUNER -> TunerPanel(
+                                harmonyState = harmonyState,
+                                tunerState = tunerState,
+                                onStartTuner = viewModel::startTuner,
+                                onStopTuner = viewModel::stopTuner,
+                                onReferencePitchChanged = viewModel::setReferencePitchHz,
+                                onAdjustPitch = viewModel::adjustReferencePitch,
+                                onTranspositionSelected = viewModel::selectTransposition,
+                                onTemperamentSelected = viewModel::selectTemperament,
+                                onToggleReferenceConcertMidi = viewModel::toggleTunerReferenceConcertMidi,
+                                onStopReferenceTone = viewModel::clearHeldNotes
                             )
                             ConsoleTab.PRESETS -> PresetsPanel(
                                 presetsState = presetsState,

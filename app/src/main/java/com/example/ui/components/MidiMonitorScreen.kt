@@ -303,6 +303,7 @@ fun MidiMonitorScreen(
             val idx = allowed.indexOf(metronomeState.timeSignature.denominator).coerceAtLeast(0)
             (idx.toFloat() / allowed.lastIndex.toFloat()).coerceIn(0f, 1f)
         }
+        MidiControlTarget.ACTIVE_ROOT_VALUE -> (harmonyState.effectiveRootIndex / 11f).coerceIn(0f, 1f)
         else -> 0f
     }
 
@@ -317,6 +318,7 @@ fun MidiMonitorScreen(
         MidiControlTarget.SIXTEENTH_LEVEL -> "1/16"
         MidiControlTarget.METER_TOP_VALUE -> "Meter Top"
         MidiControlTarget.METER_BOTTOM_VALUE -> "Meter Bot"
+        MidiControlTarget.ACTIVE_ROOT_VALUE -> "Root"
         else -> target.label
     }
 
@@ -324,12 +326,15 @@ fun MidiMonitorScreen(
         MidiControlTarget.BPM -> "${metronomeState.bpm}"
         MidiControlTarget.METER_TOP_VALUE -> "${metronomeState.timeSignature.numerator}"
         MidiControlTarget.METER_BOTTOM_VALUE -> "/${metronomeState.timeSignature.denominator}"
+        MidiControlTarget.ACTIVE_ROOT_VALUE -> PitchTheory.pitchClassName(harmonyState.effectiveRootIndex)
         else -> "${(continuousNormalized(target) * 100f).roundToInt()}%"
     }
 
     fun continuousAccent(target: MidiControlTarget): Color = when (target) {
         MidiControlTarget.BPM -> if (metronomeState.isPlaying) PitchEmerald else ElectricSky
-        MidiControlTarget.METRONOME_VOLUME, MidiControlTarget.TRIPLET_LEVEL -> PitchEmerald
+        MidiControlTarget.METRONOME_VOLUME,
+        MidiControlTarget.TRIPLET_LEVEL,
+        MidiControlTarget.ACTIVE_ROOT_VALUE -> PitchEmerald
         MidiControlTarget.ACCENT_LEVEL,
         MidiControlTarget.METER_TOP_VALUE,
         MidiControlTarget.METER_BOTTOM_VALUE -> WarmAmber
@@ -444,6 +449,42 @@ fun MidiMonitorScreen(
             isToggle = false,
             isLit = false,
             litColor = WarmAmber
+        )
+        MidiControlTarget.NEXT_TRANSPOSITION -> PadSlotModel(
+            target = target,
+            label = "Key",
+            cc = cc,
+            isToggle = false,
+            isLit = false,
+            litColor = ElectricSky,
+            statusTag = harmonyState.transposition.shortLabel
+        )
+        MidiControlTarget.NEXT_ACTIVE_ROOT -> PadSlotModel(
+            target = target,
+            label = "Root +1",
+            cc = cc,
+            isToggle = false,
+            isLit = false,
+            litColor = PitchEmerald,
+            statusTag = PitchTheory.pitchClassName(harmonyState.effectiveRootIndex)
+        )
+        MidiControlTarget.PREV_ACTIVE_ROOT -> PadSlotModel(
+            target = target,
+            label = "Root -1",
+            cc = cc,
+            isToggle = false,
+            isLit = false,
+            litColor = PitchEmerald,
+            statusTag = PitchTheory.pitchClassName(harmonyState.effectiveRootIndex)
+        )
+        MidiControlTarget.TOGGLE_AUTO_ROOT -> PadSlotModel(
+            target = target,
+            label = "Auto Rt",
+            cc = cc,
+            isToggle = true,
+            isLit = harmonyState.autoDetectRoot,
+            litColor = PitchEmerald,
+            statusTag = if (harmonyState.autoDetectRoot) "AUTO" else PitchTheory.pitchClassName(harmonyState.effectiveRootIndex)
         )
         else -> PadSlotModel(
             target = target,

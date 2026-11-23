@@ -8,6 +8,7 @@
     <string name="sign_out">Sign Out</string>
     <string name="tab_harmony">Harmony</string>
     <string name="tab_metronome">Metronome</string>
+    <string name="tab_tuner">Tuner</string>
     <string name="tab_presets">Presets</string>
     <string name="panic_stop_all">All Sound Off</string>
     <string name="chord_hold">Chord Hold</string>
@@ -30,4 +31,9 @@
     <string name="monitor_holding_exit">HOLDING…</string>
     <string name="cd_open_monitor">Open read-only MIDI keyboard monitor mode</string>
     <string name="cd_hold_exit_monitor">Press and hold to unlock and exit MIDI monitor mode</string>
+    <string name="tuner_start">START TUNER</string>
+    <string name="tuner_stop">STOP TUNER</string>
+    <string name="tuner_grant_permission">ALLOW MIC</string>
+    <string name="cd_tuner_gauge">Chromatic orchestra pitch needle gauge</string>
+    <string name="cd_tuner_mic">Start or stop microphone pitch detection</string>
 </resources>
